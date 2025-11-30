@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 8.7.1" type="partial_results">
+    <map id="UnsafeIntentLaunch">
+            <map id="unprotected">
+                <entry
+                    name="com.attpro.MainActivity"
+                    boolean="true"/>
+            </map>
+    </map>
+    <map id="UnusedResources">
+        <location id="R.color.md_theme_light_background"
+            file="${:app*debug*MAIN*sourceProvider*0*resDir*0}/values/colors.xml"
+            line="7"
+            column="12"
+            startOffset="304"
+            endLine="7"
+            endColumn="44"
+            endOffset="336"/>
+        <location id="R.color.md_theme_light_onBackground"
+            file="${:app*debug*MAIN*sourceProvider*0*resDir*0}/values/colors.xml"
+            line="8"
+            column="12"
+            startOffset="365"
+            endLine="8"
+            endColumn="46"
+            endOffset="399"/>
+        <location id="R.color.md_theme_light_onPrimary"
+            file="${:app*debug*MAIN*sourceProvider*0*resDir*0}/values/colors.xml"
+            line="4"
+            column="12"
+            startOffset="122"
+            endLine="4"
+            endColumn="43"
+            endOffset="153"/>
+        <location id="R.color.md_theme_light_onSecondary"
+            file="${:app*debug*MAIN*sourceProvider*0*resDir*0}/values/colors.xml"
+            line="6"
+            column="12"
+            startOffset="242"
+            endLine="6"
+            endColumn="45"
+            endOffset="275"/>
+        <location id="R.color.md_theme_light_secondary"
+            file="${:app*debug*MAIN*sourceProvider*0*resDir*0}/values/colors.xml"
+            line="5"
+            column="12"
+            startOffset="182"
+            endLine="5"
+            endColumn="43"
+            endOffset="213"/>
+        <entry
+            name="model"
+            string="color[md_theme_light_primary(U),md_theme_light_onPrimary(D),md_theme_light_secondary(D),md_theme_light_onSecondary(D),md_theme_light_background(D),md_theme_light_onBackground(D)],drawable[ic_launcher_foreground(U)],mipmap[ic_launcher(U),ic_launcher_round(U)],string[app_name(U)],style[Theme_Attpro(U),Theme_Material3_DayNight_NoActionBar(R)],xml[data_extraction_rules(U),backup_rules(U)];7^0^6,8^0^6,a^b;;;"/>
+    </map>
+
+</incidents>

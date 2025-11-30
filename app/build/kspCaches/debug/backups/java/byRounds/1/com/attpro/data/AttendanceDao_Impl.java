@@ -1,0 +1,307 @@
+package com.attpro.data;
+
+import android.database.Cursor;
+import android.os.CancellationSignal;
+import androidx.annotation.NonNull;
+import androidx.room.CoroutinesRoom;
+import androidx.room.EntityInsertionAdapter;
+import androidx.room.RoomDatabase;
+import androidx.room.RoomSQLiteQuery;
+import androidx.room.util.CursorUtil;
+import androidx.room.util.DBUtil;
+import androidx.sqlite.db.SupportSQLiteStatement;
+import java.lang.Class;
+import java.lang.Exception;
+import java.lang.Long;
+import java.lang.Object;
+import java.lang.Override;
+import java.lang.String;
+import java.lang.SuppressWarnings;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Callable;
+import javax.annotation.processing.Generated;
+import kotlin.Unit;
+import kotlin.coroutines.Continuation;
+import kotlinx.coroutines.flow.Flow;
+
+@Generated("androidx.room.RoomProcessor")
+@SuppressWarnings({"unchecked", "deprecation"})
+public final class AttendanceDao_Impl implements AttendanceDao {
+  private final RoomDatabase __db;
+
+  private final EntityInsertionAdapter<StudentEntity> __insertionAdapterOfStudentEntity;
+
+  private final EntityInsertionAdapter<AttendanceEntity> __insertionAdapterOfAttendanceEntity;
+
+  private final AttendanceConverters __attendanceConverters = new AttendanceConverters();
+
+  public AttendanceDao_Impl(@NonNull final RoomDatabase __db) {
+    this.__db = __db;
+    this.__insertionAdapterOfStudentEntity = new EntityInsertionAdapter<StudentEntity>(__db) {
+      @Override
+      @NonNull
+      protected String createQuery() {
+        return "INSERT OR REPLACE INTO `students` (`id`,`name`,`rollNumber`,`accentColor`) VALUES (nullif(?, 0),?,?,?)";
+      }
+
+      @Override
+      protected void bind(@NonNull final SupportSQLiteStatement statement,
+          @NonNull final StudentEntity entity) {
+        statement.bindLong(1, entity.getId());
+        statement.bindString(2, entity.getName());
+        statement.bindString(3, entity.getRollNumber());
+        statement.bindLong(4, entity.getAccentColor());
+      }
+    };
+    this.__insertionAdapterOfAttendanceEntity = new EntityInsertionAdapter<AttendanceEntity>(__db) {
+      @Override
+      @NonNull
+      protected String createQuery() {
+        return "INSERT OR REPLACE INTO `attendance` (`id`,`studentId`,`dateEpochDay`,`status`) VALUES (nullif(?, 0),?,?,?)";
+      }
+
+      @Override
+      protected void bind(@NonNull final SupportSQLiteStatement statement,
+          @NonNull final AttendanceEntity entity) {
+        statement.bindLong(1, entity.getId());
+        statement.bindLong(2, entity.getStudentId());
+        statement.bindLong(3, entity.getDateEpochDay());
+        final String _tmp = __attendanceConverters.fromStatus(entity.getStatus());
+        statement.bindString(4, _tmp);
+      }
+    };
+  }
+
+  @Override
+  public Object upsertStudent(final StudentEntity student,
+      final Continuation<? super Long> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Long>() {
+      @Override
+      @NonNull
+      public Long call() throws Exception {
+        __db.beginTransaction();
+        try {
+          final Long _result = __insertionAdapterOfStudentEntity.insertAndReturnId(student);
+          __db.setTransactionSuccessful();
+          return _result;
+        } finally {
+          __db.endTransaction();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object upsertStudents(final List<StudentEntity> students,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        __db.beginTransaction();
+        try {
+          __insertionAdapterOfStudentEntity.insert(students);
+          __db.setTransactionSuccessful();
+          return Unit.INSTANCE;
+        } finally {
+          __db.endTransaction();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Object upsertAttendance(final AttendanceEntity record,
+      final Continuation<? super Unit> $completion) {
+    return CoroutinesRoom.execute(__db, true, new Callable<Unit>() {
+      @Override
+      @NonNull
+      public Unit call() throws Exception {
+        __db.beginTransaction();
+        try {
+          __insertionAdapterOfAttendanceEntity.insert(record);
+          __db.setTransactionSuccessful();
+          return Unit.INSTANCE;
+        } finally {
+          __db.endTransaction();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Flow<List<StudentEntity>> observeStudents() {
+    final String _sql = "SELECT * FROM students ORDER BY rollNumber";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 0);
+    return CoroutinesRoom.createFlow(__db, false, new String[] {"students"}, new Callable<List<StudentEntity>>() {
+      @Override
+      @NonNull
+      public List<StudentEntity> call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfName = CursorUtil.getColumnIndexOrThrow(_cursor, "name");
+          final int _cursorIndexOfRollNumber = CursorUtil.getColumnIndexOrThrow(_cursor, "rollNumber");
+          final int _cursorIndexOfAccentColor = CursorUtil.getColumnIndexOrThrow(_cursor, "accentColor");
+          final List<StudentEntity> _result = new ArrayList<StudentEntity>(_cursor.getCount());
+          while (_cursor.moveToNext()) {
+            final StudentEntity _item;
+            final long _tmpId;
+            _tmpId = _cursor.getLong(_cursorIndexOfId);
+            final String _tmpName;
+            _tmpName = _cursor.getString(_cursorIndexOfName);
+            final String _tmpRollNumber;
+            _tmpRollNumber = _cursor.getString(_cursorIndexOfRollNumber);
+            final long _tmpAccentColor;
+            _tmpAccentColor = _cursor.getLong(_cursorIndexOfAccentColor);
+            _item = new StudentEntity(_tmpId,_tmpName,_tmpRollNumber,_tmpAccentColor);
+            _result.add(_item);
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+        }
+      }
+
+      @Override
+      protected void finalize() {
+        _statement.release();
+      }
+    });
+  }
+
+  @Override
+  public Object getStudentsOnce(final Continuation<? super List<StudentEntity>> $completion) {
+    final String _sql = "SELECT * FROM students ORDER BY rollNumber";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 0);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<List<StudentEntity>>() {
+      @Override
+      @NonNull
+      public List<StudentEntity> call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfName = CursorUtil.getColumnIndexOrThrow(_cursor, "name");
+          final int _cursorIndexOfRollNumber = CursorUtil.getColumnIndexOrThrow(_cursor, "rollNumber");
+          final int _cursorIndexOfAccentColor = CursorUtil.getColumnIndexOrThrow(_cursor, "accentColor");
+          final List<StudentEntity> _result = new ArrayList<StudentEntity>(_cursor.getCount());
+          while (_cursor.moveToNext()) {
+            final StudentEntity _item;
+            final long _tmpId;
+            _tmpId = _cursor.getLong(_cursorIndexOfId);
+            final String _tmpName;
+            _tmpName = _cursor.getString(_cursorIndexOfName);
+            final String _tmpRollNumber;
+            _tmpRollNumber = _cursor.getString(_cursorIndexOfRollNumber);
+            final long _tmpAccentColor;
+            _tmpAccentColor = _cursor.getLong(_cursorIndexOfAccentColor);
+            _item = new StudentEntity(_tmpId,_tmpName,_tmpRollNumber,_tmpAccentColor);
+            _result.add(_item);
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
+  }
+
+  @Override
+  public Flow<List<AttendanceEntity>> observeAttendanceForDate(final long epochDay) {
+    final String _sql = "SELECT * FROM attendance WHERE dateEpochDay = ?";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 1);
+    int _argIndex = 1;
+    _statement.bindLong(_argIndex, epochDay);
+    return CoroutinesRoom.createFlow(__db, false, new String[] {"attendance"}, new Callable<List<AttendanceEntity>>() {
+      @Override
+      @NonNull
+      public List<AttendanceEntity> call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfStudentId = CursorUtil.getColumnIndexOrThrow(_cursor, "studentId");
+          final int _cursorIndexOfDateEpochDay = CursorUtil.getColumnIndexOrThrow(_cursor, "dateEpochDay");
+          final int _cursorIndexOfStatus = CursorUtil.getColumnIndexOrThrow(_cursor, "status");
+          final List<AttendanceEntity> _result = new ArrayList<AttendanceEntity>(_cursor.getCount());
+          while (_cursor.moveToNext()) {
+            final AttendanceEntity _item;
+            final long _tmpId;
+            _tmpId = _cursor.getLong(_cursorIndexOfId);
+            final long _tmpStudentId;
+            _tmpStudentId = _cursor.getLong(_cursorIndexOfStudentId);
+            final long _tmpDateEpochDay;
+            _tmpDateEpochDay = _cursor.getLong(_cursorIndexOfDateEpochDay);
+            final AttendanceStatus _tmpStatus;
+            final String _tmp;
+            _tmp = _cursor.getString(_cursorIndexOfStatus);
+            _tmpStatus = __attendanceConverters.toStatus(_tmp);
+            _item = new AttendanceEntity(_tmpId,_tmpStudentId,_tmpDateEpochDay,_tmpStatus);
+            _result.add(_item);
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+        }
+      }
+
+      @Override
+      protected void finalize() {
+        _statement.release();
+      }
+    });
+  }
+
+  @Override
+  public Object getAttendanceBetween(final long startEpoch, final long endEpoch,
+      final Continuation<? super List<AttendanceEntity>> $completion) {
+    final String _sql = "SELECT * FROM attendance WHERE dateEpochDay BETWEEN ? AND ?";
+    final RoomSQLiteQuery _statement = RoomSQLiteQuery.acquire(_sql, 2);
+    int _argIndex = 1;
+    _statement.bindLong(_argIndex, startEpoch);
+    _argIndex = 2;
+    _statement.bindLong(_argIndex, endEpoch);
+    final CancellationSignal _cancellationSignal = DBUtil.createCancellationSignal();
+    return CoroutinesRoom.execute(__db, false, _cancellationSignal, new Callable<List<AttendanceEntity>>() {
+      @Override
+      @NonNull
+      public List<AttendanceEntity> call() throws Exception {
+        final Cursor _cursor = DBUtil.query(__db, _statement, false, null);
+        try {
+          final int _cursorIndexOfId = CursorUtil.getColumnIndexOrThrow(_cursor, "id");
+          final int _cursorIndexOfStudentId = CursorUtil.getColumnIndexOrThrow(_cursor, "studentId");
+          final int _cursorIndexOfDateEpochDay = CursorUtil.getColumnIndexOrThrow(_cursor, "dateEpochDay");
+          final int _cursorIndexOfStatus = CursorUtil.getColumnIndexOrThrow(_cursor, "status");
+          final List<AttendanceEntity> _result = new ArrayList<AttendanceEntity>(_cursor.getCount());
+          while (_cursor.moveToNext()) {
+            final AttendanceEntity _item;
+            final long _tmpId;
+            _tmpId = _cursor.getLong(_cursorIndexOfId);
+            final long _tmpStudentId;
+            _tmpStudentId = _cursor.getLong(_cursorIndexOfStudentId);
+            final long _tmpDateEpochDay;
+            _tmpDateEpochDay = _cursor.getLong(_cursorIndexOfDateEpochDay);
+            final AttendanceStatus _tmpStatus;
+            final String _tmp;
+            _tmp = _cursor.getString(_cursorIndexOfStatus);
+            _tmpStatus = __attendanceConverters.toStatus(_tmp);
+            _item = new AttendanceEntity(_tmpId,_tmpStudentId,_tmpDateEpochDay,_tmpStatus);
+            _result.add(_item);
+          }
+          return _result;
+        } finally {
+          _cursor.close();
+          _statement.release();
+        }
+      }
+    }, $completion);
+  }
+
+  @NonNull
+  public static List<Class<?>> getRequiredConverters() {
+    return Collections.emptyList();
+  }
+}

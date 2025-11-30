@@ -1,0 +1,652 @@
+package com.attpro.ui
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.List
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.attpro.data.AttendanceStatus
+import com.attpro.ui.theme.Coral
+import com.attpro.ui.theme.Malibu
+import com.attpro.ui.theme.Mint
+import com.attpro.ui.theme.Sunflower
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AttendanceRoute(
+    viewModel: AttendanceViewModel
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val zoneId = remember { ZoneId.systemDefault() }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(
+            message = message.text,
+            withDismissAction = true,
+            duration = if (message.isError) SnackbarDuration.Long else SnackbarDuration.Short
+        )
+        viewModel.acknowledgeMessage()
+    }
+
+    if (showDatePicker) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = state.selectedDate.startOfDayMillis(zoneId)
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis
+                            ?.let { millis ->
+                                val newDate = Instant.ofEpochMilli(millis).atZone(zoneId).toLocalDate()
+                                viewModel.setDate(newDate)
+                            }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Set date")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(
+                state = pickerState,
+                showModeToggle = false
+            )
+        }
+    }
+
+    AttendanceScreen(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onDateClick = { showDatePicker = true },
+        onStatusChange = { id, status -> viewModel.updateStatus(id, status) },
+        onToggleStatus = viewModel::toggleStatus,
+        onMarkAll = viewModel::markAll,
+        onExport = { viewModel.exportMonth(context = context) }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AttendanceScreen(
+    state: AttendanceUiState,
+    snackbarHostState: SnackbarHostState,
+    onDateClick: () -> Unit,
+    onStatusChange: (Long, AttendanceStatus) -> Unit,
+    onToggleStatus: (Long) -> Unit,
+    onMarkAll: (AttendanceStatus) -> Unit,
+    onExport: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState()
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = "AttPro",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Daily presence dashboard",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = onExport) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudDownload,
+                            contentDescription = "Export month"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                )
+            )
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onExport,
+                containerColor = MaterialTheme.colorScheme.primary,
+                text = { Text("Export Excel") },
+                icon = { Icon(Icons.Rounded.Download, contentDescription = null) }
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(
+                    horizontal = 24.dp,
+                    vertical = 16.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                item {
+                    AttendanceHeroCard(
+                        date = state.selectedDate,
+                        snapshot = state.monthlySnapshot,
+                        onDateClick = onDateClick
+                    )
+                }
+                item {
+                    MarkAllRow(onMarkAll = onMarkAll)
+                }
+                if (!state.isLoading && state.students.isEmpty()) {
+                    item {
+                        EmptyStateCard()
+                    }
+                } else {
+                    items(
+                        items = state.students,
+                        key = { it.id }
+                    ) { student ->
+                        StudentCard(
+                            student = student,
+                            onToggle = { onToggleStatus(student.id) },
+                            onStatusChange = { status -> onStatusChange(student.id, status) }
+                        )
+                    }
+                }
+                item { Spacer(modifier = Modifier.height(96.dp)) }
+            }
+            if (state.isLoading && state.students.isEmpty()) {
+                CircularBackdropProgress()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttendanceHeroCard(
+    date: LocalDate,
+    snapshot: MonthlySnapshot?,
+    onDateClick: () -> Unit
+) {
+    val formatter = remember { DateTimeFormatter.ofPattern("EEEE, d MMM") }
+    val presencePercent by animateFloatAsState(
+        targetValue = snapshot?.fillRate ?: 0f,
+        label = "fillRate"
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        ),
+        elevation = CardDefaults.cardElevation(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.7f)
+                        )
+                    )
+                )
+                .padding(24.dp)
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.08f),
+                    radius = size.minDimension * 0.6f,
+                    center = center.copy(x = center.x * 0.2f)
+                )
+            }
+            Column {
+                AssistChip(
+                    onClick = onDateClick,
+                    label = { Text(formatter.format(date)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Event,
+                            contentDescription = null
+                        )
+                    },
+                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                        containerColor = Color.White.copy(alpha = 0.15f),
+                        labelColor = Color.White
+                    ),
+                    border = null
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "Today's attendance",
+                    style = MaterialTheme.typography.bodyLarge.copy(color = Color.White.copy(alpha = 0.82f))
+                )
+                Text(
+                    text = NumberFormat.getPercentInstance().format(presencePercent.toDouble()),
+                    style = MaterialTheme.typography.displayMedium.copy(color = Color.White)
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                LinearProgressIndicator(
+                    progress = { presencePercent },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                    trackColor = Color.White.copy(alpha = 0.2f),
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+                SnapshotRow(snapshot = snapshot)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SnapshotRow(snapshot: MonthlySnapshot?) {
+    val present = snapshot?.presentToday ?: 0
+    val absent = snapshot?.absentToday ?: 0
+    val excused = snapshot?.excusedToday ?: 0
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        SnapshotItem(
+            label = "Present",
+            value = present,
+            color = Mint,
+            icon = Icons.Rounded.CheckCircle
+        )
+        SnapshotItem(
+            label = "Absent",
+            value = absent,
+            color = Coral,
+            icon = Icons.Rounded.Refresh
+        )
+        SnapshotItem(
+            label = "Excused",
+            value = excused,
+            color = Sunflower,
+            icon = Icons.Rounded.Flag
+        )
+    }
+}
+
+@Composable
+private fun SnapshotItem(
+    label: String,
+    value: Int,
+    color: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(imageVector = icon, contentDescription = null, tint = color)
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value.toString(),
+            style = MaterialTheme.typography.titleLarge.copy(color = Color.White)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(color = Color.White.copy(alpha = 0.8f))
+        )
+    }
+}
+
+@Composable
+private fun MarkAllRow(onMarkAll: (AttendanceStatus) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(4.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                text = "One-tap controls",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MarkAllChip(
+                    label = "All Present",
+                    status = AttendanceStatus.PRESENT,
+                    color = Mint,
+                    onMarkAll = onMarkAll
+                )
+                MarkAllChip(
+                    label = "All Absent",
+                    status = AttendanceStatus.ABSENT,
+                    color = Coral,
+                    onMarkAll = onMarkAll
+                )
+                MarkAllChip(
+                    label = "All Excused",
+                    status = AttendanceStatus.EXCUSED,
+                    color = Sunflower,
+                    onMarkAll = onMarkAll
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkAllChip(
+    label: String,
+    status: AttendanceStatus,
+    color: Color,
+    onMarkAll: (AttendanceStatus) -> Unit
+) {
+    AssistChip(
+        onClick = { onMarkAll(status) },
+        label = {
+            Text(
+                text = label,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = when (status) {
+                    AttendanceStatus.PRESENT -> Icons.Rounded.CheckCircle
+                    AttendanceStatus.ABSENT -> Icons.Rounded.List
+                    AttendanceStatus.EXCUSED -> Icons.Rounded.Flag
+                },
+                contentDescription = null,
+                tint = color
+            )
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StudentCard(
+    student: StudentRowState,
+    onToggle: () -> Unit,
+    onStatusChange: (AttendanceStatus) -> Unit
+) {
+    val accent = Color(student.accentColor)
+    val gradient = Brush.linearGradient(
+        colors = listOf(
+            accent.copy(alpha = 0.25f),
+            accent.copy(alpha = 0.05f)
+        )
+    )
+    Card(
+        modifier = Modifier
+            .fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.2f)),
+        onClick = onToggle
+    ) {
+        Box(
+            modifier = Modifier
+                .background(gradient)
+                .padding(20.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = student.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = student.rollNumber,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                    StatusBadge(status = student.status)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                AttendanceStatusSelector(
+                    selected = student.status,
+                    onStatusChange = onStatusChange
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(status: AttendanceStatus?) {
+    val (label, color) = when (status) {
+        AttendanceStatus.PRESENT -> "Present" to Mint
+        AttendanceStatus.ABSENT -> "Absent" to Coral
+        AttendanceStatus.EXCUSED -> "Excused" to Sunflower
+        null -> "Pending" to Malibu
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.15f))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = label,
+            color = color,
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
+}
+
+@Composable
+private fun AttendanceStatusSelector(
+    selected: AttendanceStatus?,
+    onStatusChange: (AttendanceStatus) -> Unit
+) {
+    val statuses = listOf(
+        AttendanceStatus.PRESENT,
+        AttendanceStatus.ABSENT,
+        AttendanceStatus.EXCUSED
+    )
+    Row(modifier = Modifier.fillMaxWidth()) {
+        SegmentedButtonRow(statuses = statuses, selected = selected, onStatusChange = onStatusChange)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SegmentedButtonRow(
+    statuses: List<AttendanceStatus>,
+    selected: AttendanceStatus?,
+    onStatusChange: (AttendanceStatus) -> Unit
+) {
+    androidx.compose.material3.SingleChoiceSegmentedButtonRow {
+        statuses.forEachIndexed { index, status ->
+            val selectedState = selected == status
+            SegmentedButton(
+                selected = selectedState,
+                onClick = { onStatusChange(status) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = statuses.size),
+                label = {
+                    Text(
+                        text = status.name.lowercase().replaceFirstChar { it.uppercase() },
+                        color = if (selectedState) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    )
+                },
+                icon = {
+                    Icon(
+                        imageVector = when (status) {
+                            AttendanceStatus.PRESENT -> Icons.Rounded.CheckCircle
+                            AttendanceStatus.ABSENT -> Icons.Rounded.List
+                            AttendanceStatus.EXCUSED -> Icons.Rounded.Flag
+                        },
+                        contentDescription = null
+                    )
+                },
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = statusColor(status),
+                    activeContentColor = Color.White
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun statusColor(status: AttendanceStatus): Color = when (status) {
+    AttendanceStatus.PRESENT -> Mint
+    AttendanceStatus.ABSENT -> Coral
+    AttendanceStatus.EXCUSED -> Sunflower
+}
+
+@Composable
+private fun EmptyStateCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        ),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Groups,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Add students to begin",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Any student you add appears here instantly. Use the overflow menu to seed data.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun CircularBackdropProgress() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.material3.CircularProgressIndicator()
+    }
+}
+
+private fun LocalDate.startOfDayMillis(zoneId: ZoneId): Long =
+    this.atStartOfDay(zoneId).toInstant().toEpochMilli()
+
+

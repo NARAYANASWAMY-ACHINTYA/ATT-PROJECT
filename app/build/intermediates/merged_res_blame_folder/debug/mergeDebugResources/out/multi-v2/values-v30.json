@@ -1,0 +1,19 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.attpro.app-mergeDebugResources-69:/values-v30/values-v30.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\NARAYANASWAMY\\.gradle\\caches\\9.2.1\\transforms\\33729685013813aa17f83e1d878ac912\\workspace\\transformed\\material3-release\\res\\values-v30\\values-v30.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "72",
+                        "endOffsets": "123"
+                    }
+                }
+            ]
+        }
+    ]
+}
