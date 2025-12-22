@@ -21,8 +21,14 @@ interface AttendanceDao {
     @Query("SELECT * FROM students ORDER BY rollNumber")
     suspend fun getStudentsOnce(): List<StudentEntity>
 
-    @Query("SELECT * FROM attendance WHERE dateEpochDay = :epochDay")
-    fun observeAttendanceForDate(epochDay: Long): Flow<List<AttendanceEntity>>
+    @Query("SELECT * FROM students WHERE id = :id")
+    suspend fun getStudentById(id: Long): StudentEntity?
+
+    @Query("DELETE FROM students WHERE id = :id")
+    suspend fun deleteStudentById(id: Long)
+
+    @Query("SELECT * FROM attendance WHERE dateEpochDay = :epochDay AND timeSlot = :timeSlot")
+    fun observeAttendanceForDate(epochDay: Long, timeSlot: String): Flow<List<AttendanceEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAttendance(record: AttendanceEntity)

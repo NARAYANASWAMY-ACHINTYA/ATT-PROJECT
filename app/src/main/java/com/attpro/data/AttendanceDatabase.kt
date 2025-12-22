@@ -11,7 +11,7 @@ import androidx.room.TypeConverters
         StudentEntity::class,
         AttendanceEntity::class
     ],
-    version = 1,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(AttendanceConverters::class)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
@@ -50,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -87,6 +90,9 @@ fun AttendanceRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val zoneId = remember { ZoneId.systemDefault() }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var editingStudent by remember { mutableStateOf<StudentRowState?>(null) }
+    var creatingStudent by remember { mutableStateOf(false) }
+    var showExportRange by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -138,8 +144,63 @@ fun AttendanceRoute(
         onStatusChange = { id, status -> viewModel.updateStatus(id, status) },
         onToggleStatus = viewModel::toggleStatus,
         onMarkAll = viewModel::markAll,
-        onExport = { viewModel.exportMonth(context = context) }
+        onExport = { showExportRange = true },
+        onEditStudent = { editingStudent = it },
+        onAddStudent = { creatingStudent = true },
+        onClassSelected = { viewModel.setClass(it) },
+        onStartTimeSelected = { viewModel.setStartTime(it) },
+        onEndTimeSelected = { viewModel.setEndTime(it) }
     )
+
+    editingStudent?.let { student ->
+        StudentEditorDialog(
+            initial = student,
+            onDismiss = { editingStudent = null },
+            onDelete = {
+                viewModel.deleteStudent(student.id)
+                editingStudent = null
+            }
+        ) { name, roll, className, batch, subject, teacher ->
+            viewModel.updateStudent(
+                id = student.id,
+                name = name,
+                rollNumber = roll,
+                className = className,
+                batch = batch,
+                subject = subject,
+                teacherName = teacher
+            )
+            editingStudent = null
+        }
+    }
+
+    if (creatingStudent) {
+        StudentEditorDialog(
+            initial = null,
+            onDismiss = { creatingStudent = false }
+        ) { name, roll, className, batch, subject, teacher ->
+            viewModel.createStudent(
+                name = name,
+                rollNumber = roll,
+                className = className,
+                batch = batch,
+                subject = subject,
+                teacherName = teacher
+            )
+            creatingStudent = false
+        }
+    }
+
+    if (showExportRange) {
+        ExportRangeDialog(
+            initialStart = state.selectedDate,
+            initialEnd = state.selectedDate,
+            onDismiss = { showExportRange = false }
+        ) { start, end ->
+            viewModel.exportRange(context, start, end)
+            showExportRange = false
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -152,13 +213,18 @@ fun AttendanceScreen(
     onToggleStatus: (Long) -> Unit,
     onMarkAll: (AttendanceStatus) -> Unit,
     onExport: () -> Unit,
+    onEditStudent: (StudentRowState) -> Unit,
+    onAddStudent: () -> Unit,
+    onClassSelected: (String?) -> Unit,
+    onStartTimeSelected: (String) -> Unit,
+    onEndTimeSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -176,6 +242,12 @@ fun AttendanceScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onAddStudent) {
+                        Icon(
+                            imageVector = Icons.Rounded.Groups,
+                            contentDescription = "Add student"
+                        )
+                    }
                     IconButton(onClick = onExport) {
                         Icon(
                             imageVector = Icons.Rounded.CloudDownload,
@@ -191,17 +263,36 @@ fun AttendanceScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onExport,
-                containerColor = MaterialTheme.colorScheme.primary,
-                text = { Text("Export Excel") },
-                icon = { Icon(Icons.Rounded.Download, contentDescription = null) }
-            )
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.End
+            ) {
+                ExtendedFloatingActionButton(
+                    onClick = onAddStudent,
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    text = { Text("New student") },
+                    icon = { Icon(Icons.Rounded.Groups, contentDescription = null) }
+                )
+                ExtendedFloatingActionButton(
+                    onClick = onExport,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    text = { Text("Export Excel") },
+                    icon = { Icon(Icons.Rounded.Download, contentDescription = null) }
+                )
+            }
         }
     ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.06f)
+                        )
+                    )
+                )
                 .padding(innerPadding)
         ) {
             LazyColumn(
@@ -216,7 +307,21 @@ fun AttendanceScreen(
                     AttendanceHeroCard(
                         date = state.selectedDate,
                         snapshot = state.monthlySnapshot,
-                        onDateClick = onDateClick
+                        onDateClick = onDateClick,
+                        selectedClass = state.selectedClass,
+                        startTime = state.startTime,
+                        endTime = state.endTime
+                    )
+                }
+                item {
+                    ClassAndTimeSelector(
+                        selectedClass = state.selectedClass,
+                        availableClasses = state.availableClasses,
+                        startTime = state.startTime,
+                        endTime = state.endTime,
+                        onClassSelected = onClassSelected,
+                        onStartTimeSelected = onStartTimeSelected,
+                        onEndTimeSelected = onEndTimeSelected
                     )
                 }
                 item {
@@ -234,7 +339,8 @@ fun AttendanceScreen(
                         StudentCard(
                             student = student,
                             onToggle = { onToggleStatus(student.id) },
-                            onStatusChange = { status -> onStatusChange(student.id, status) }
+                            onStatusChange = { status -> onStatusChange(student.id, status) },
+                            onEdit = { onEditStudent(student) }
                         )
                     }
                 }
@@ -251,7 +357,10 @@ fun AttendanceScreen(
 private fun AttendanceHeroCard(
     date: LocalDate,
     snapshot: MonthlySnapshot?,
-    onDateClick: () -> Unit
+    onDateClick: () -> Unit,
+    selectedClass: String?,
+    startTime: String,
+    endTime: String
 ) {
     val formatter = remember { DateTimeFormatter.ofPattern("EEEE, d MMM") }
     val presencePercent by animateFloatAsState(
@@ -303,6 +412,18 @@ private fun AttendanceHeroCard(
                     border = null
                 )
                 Spacer(modifier = Modifier.height(16.dp))
+                if (selectedClass != null) {
+                    Text(
+                        text = selectedClass,
+                        style = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                Text(
+                    text = "From $startTime to $endTime",
+                    style = MaterialTheme.typography.bodySmall.copy(color = Color.White.copy(alpha = 0.9f))
+                )
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Today's attendance",
                     style = MaterialTheme.typography.bodyLarge.copy(color = Color.White.copy(alpha = 0.82f))
@@ -462,7 +583,8 @@ private fun MarkAllChip(
 private fun StudentCard(
     student: StudentRowState,
     onToggle: () -> Unit,
-    onStatusChange: (AttendanceStatus) -> Unit
+    onStatusChange: (AttendanceStatus) -> Unit,
+    onEdit: () -> Unit
 ) {
     val accent = Color(student.accentColor)
     val gradient = Brush.linearGradient(
@@ -503,8 +625,33 @@ private fun StudentCard(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
+                        val meta = listOf(
+                            student.className.takeIf { it.isNotBlank() },
+                            student.batch.takeIf { it.isNotBlank() },
+                            student.subject.takeIf { it.isNotBlank() },
+                            student.teacherName.takeIf { it.isNotBlank() }
+                        ).filterNotNull()
+                        if (meta.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = meta.joinToString(" • "),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
+                        }
                     }
-                    StatusBadge(status = student.status)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        StatusBadge(status = student.status)
+                        IconButton(onClick = onEdit) {
+                            Icon(
+                                imageVector = Icons.Rounded.List,
+                                contentDescription = "Edit student"
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 AttendanceStatusSelector(
@@ -649,4 +796,255 @@ private fun CircularBackdropProgress() {
 private fun LocalDate.startOfDayMillis(zoneId: ZoneId): Long =
     this.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
+@Composable
+private fun ClassAndTimeSelector(
+    selectedClass: String?,
+    availableClasses: List<String>,
+    startTime: String,
+    endTime: String,
+    onClassSelected: (String?) -> Unit,
+    onStartTimeSelected: (String) -> Unit,
+    onEndTimeSelected: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Class & time",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        if (availableClasses.isNotEmpty()) {
+            Text(
+                text = "Class",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    AssistChip(
+                        onClick = { onClassSelected(null) },
+                        label = { Text("All") },
+                        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                            containerColor = if (selectedClass == null) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent,
+                            labelColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    )
+                }
+                items(availableClasses) { clazz ->
+                    val isSelected = clazz == selectedClass
+                    AssistChip(
+                        onClick = { onClassSelected(clazz) },
+                        label = { Text(clazz) },
+                        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else Color.Transparent,
+                            labelColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    )
+                }
+            }
+        }
+        Text(
+            text = "Start time",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(AttendanceViewModel.DEFAULT_TIMES) { time ->
+                val isSelected = time == startTime
+                AssistChip(
+                    onClick = { onStartTimeSelected(time) },
+                    label = { Text(time) },
+                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f) else Color.Transparent,
+                        labelColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "End time",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(AttendanceViewModel.DEFAULT_TIMES) { time ->
+                val isSelected = time == endTime
+                AssistChip(
+                    onClick = { onEndTimeSelected(time) },
+                    label = { Text(time) },
+                    colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+                        containerColor = if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f) else Color.Transparent,
+                        labelColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExportRangeDialog(
+    initialStart: LocalDate,
+    initialEnd: LocalDate,
+    onDismiss: () -> Unit,
+    onConfirm: (LocalDate, LocalDate) -> Unit
+) {
+    val zoneId = remember { ZoneId.systemDefault() }
+    val startState = rememberDatePickerState(
+        initialSelectedDateMillis = initialStart.startOfDayMillis(zoneId)
+    )
+    val endState = rememberDatePickerState(
+        initialSelectedDateMillis = initialEnd.startOfDayMillis(zoneId)
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Export attendance") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Choose start and end date",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    text = "Start date",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                DatePicker(
+                    state = startState,
+                    showModeToggle = false
+                )
+                Text(
+                    text = "End date",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                DatePicker(
+                    state = endState,
+                    showModeToggle = false
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val startMillis = startState.selectedDateMillis
+                    val endMillis = endState.selectedDateMillis
+                    if (startMillis != null && endMillis != null) {
+                        val start = Instant.ofEpochMilli(startMillis).atZone(zoneId).toLocalDate()
+                        val end = Instant.ofEpochMilli(endMillis).atZone(zoneId).toLocalDate()
+                        if (!start.isAfter(end)) {
+                            onConfirm(start, end)
+                        }
+                    }
+                }
+            ) {
+                Text("Export")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun StudentEditorDialog(
+    initial: StudentRowState?,
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onSave: (name: String, roll: String, className: String, batch: String, subject: String, teacher: String) -> Unit
+) {
+    val title = if (initial == null) "Add student" else "Edit student"
+    val initialName = initial?.name.orEmpty()
+    val initialRoll = initial?.rollNumber.orEmpty()
+    val initialClass = initial?.className.orEmpty()
+    val initialBatch = initial?.batch.orEmpty()
+    val initialSubject = initial?.subject.orEmpty()
+    val initialTeacher = initial?.teacherName.orEmpty()
+
+    var name by remember { mutableStateOf(initialName) }
+    var roll by remember { mutableStateOf(initialRoll) }
+    var className by remember { mutableStateOf(initialClass) }
+    var batch by remember { mutableStateOf(initialBatch) }
+    var subject by remember { mutableStateOf(initialSubject) }
+    var teacher by remember { mutableStateOf(initialTeacher) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Student name") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = roll,
+                    onValueChange = { roll = it },
+                    label = { Text("Roll number") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = className,
+                    onValueChange = { className = it },
+                    label = { Text("Class") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = batch,
+                    onValueChange = { batch = it },
+                    label = { Text("Batch") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = subject,
+                    onValueChange = { subject = it },
+                    label = { Text("Subject") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = teacher,
+                    onValueChange = { teacher = it },
+                    label = { Text("Subject teacher") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (name.isNotBlank() && roll.isNotBlank()) {
+                        onSave(name, roll, className, batch, subject, teacher)
+                    }
+                }
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                onDelete?.let {
+                    TextButton(onClick = it) {
+                        Text("Delete")
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
+}
 

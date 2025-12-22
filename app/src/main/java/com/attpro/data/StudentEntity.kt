@@ -8,6 +8,10 @@ data class StudentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val rollNumber: String,
-    val accentColor: Long
+    val accentColor: Long,
+    val className: String = "",
+    val batch: String = "",
+    val subject: String = "",
+    val teacherName: String = ""
 )
 
