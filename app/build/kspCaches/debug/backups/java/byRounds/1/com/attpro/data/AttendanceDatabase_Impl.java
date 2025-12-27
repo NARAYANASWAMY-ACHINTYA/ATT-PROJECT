@@ -32,14 +32,14 @@ public final class AttendanceDatabase_Impl extends AttendanceDatabase {
   @Override
   @NonNull
   protected SupportSQLiteOpenHelper createOpenHelper(@NonNull final DatabaseConfiguration config) {
-    final SupportSQLiteOpenHelper.Callback _openCallback = new RoomOpenHelper(config, new RoomOpenHelper.Delegate(1) {
+    final SupportSQLiteOpenHelper.Callback _openCallback = new RoomOpenHelper(config, new RoomOpenHelper.Delegate(3) {
       @Override
       public void createAllTables(@NonNull final SupportSQLiteDatabase db) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS `students` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `rollNumber` TEXT NOT NULL, `accentColor` INTEGER NOT NULL)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS `attendance` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `studentId` INTEGER NOT NULL, `dateEpochDay` INTEGER NOT NULL, `status` TEXT NOT NULL)");
-        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_attendance_studentId_dateEpochDay` ON `attendance` (`studentId`, `dateEpochDay`)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS `students` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `rollNumber` TEXT NOT NULL, `accentColor` INTEGER NOT NULL, `className` TEXT NOT NULL, `batch` TEXT NOT NULL, `subject` TEXT NOT NULL, `teacherName` TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS `attendance` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `studentId` INTEGER NOT NULL, `dateEpochDay` INTEGER NOT NULL, `timeSlot` TEXT NOT NULL, `status` TEXT NOT NULL)");
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_attendance_studentId_dateEpochDay_timeSlot` ON `attendance` (`studentId`, `dateEpochDay`, `timeSlot`)");
         db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)");
-        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '851e576f6663b820c1f4a9f0b75fb8cd')");
+        db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a643646916cea8ebce87af0f9dc2fb01')");
       }
 
       @Override
@@ -89,11 +89,15 @@ public final class AttendanceDatabase_Impl extends AttendanceDatabase {
       @NonNull
       public RoomOpenHelper.ValidationResult onValidateSchema(
           @NonNull final SupportSQLiteDatabase db) {
-        final HashMap<String, TableInfo.Column> _columnsStudents = new HashMap<String, TableInfo.Column>(4);
+        final HashMap<String, TableInfo.Column> _columnsStudents = new HashMap<String, TableInfo.Column>(8);
         _columnsStudents.put("id", new TableInfo.Column("id", "INTEGER", true, 1, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsStudents.put("name", new TableInfo.Column("name", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsStudents.put("rollNumber", new TableInfo.Column("rollNumber", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsStudents.put("accentColor", new TableInfo.Column("accentColor", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsStudents.put("className", new TableInfo.Column("className", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsStudents.put("batch", new TableInfo.Column("batch", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsStudents.put("subject", new TableInfo.Column("subject", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsStudents.put("teacherName", new TableInfo.Column("teacherName", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         final HashSet<TableInfo.ForeignKey> _foreignKeysStudents = new HashSet<TableInfo.ForeignKey>(0);
         final HashSet<TableInfo.Index> _indicesStudents = new HashSet<TableInfo.Index>(0);
         final TableInfo _infoStudents = new TableInfo("students", _columnsStudents, _foreignKeysStudents, _indicesStudents);
@@ -103,14 +107,15 @@ public final class AttendanceDatabase_Impl extends AttendanceDatabase {
                   + " Expected:\n" + _infoStudents + "\n"
                   + " Found:\n" + _existingStudents);
         }
-        final HashMap<String, TableInfo.Column> _columnsAttendance = new HashMap<String, TableInfo.Column>(4);
+        final HashMap<String, TableInfo.Column> _columnsAttendance = new HashMap<String, TableInfo.Column>(5);
         _columnsAttendance.put("id", new TableInfo.Column("id", "INTEGER", true, 1, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAttendance.put("studentId", new TableInfo.Column("studentId", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAttendance.put("dateEpochDay", new TableInfo.Column("dateEpochDay", "INTEGER", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
+        _columnsAttendance.put("timeSlot", new TableInfo.Column("timeSlot", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         _columnsAttendance.put("status", new TableInfo.Column("status", "TEXT", true, 0, null, TableInfo.CREATED_FROM_ENTITY));
         final HashSet<TableInfo.ForeignKey> _foreignKeysAttendance = new HashSet<TableInfo.ForeignKey>(0);
         final HashSet<TableInfo.Index> _indicesAttendance = new HashSet<TableInfo.Index>(1);
-        _indicesAttendance.add(new TableInfo.Index("index_attendance_studentId_dateEpochDay", true, Arrays.asList("studentId", "dateEpochDay"), Arrays.asList("ASC", "ASC")));
+        _indicesAttendance.add(new TableInfo.Index("index_attendance_studentId_dateEpochDay_timeSlot", true, Arrays.asList("studentId", "dateEpochDay", "timeSlot"), Arrays.asList("ASC", "ASC", "ASC")));
         final TableInfo _infoAttendance = new TableInfo("attendance", _columnsAttendance, _foreignKeysAttendance, _indicesAttendance);
         final TableInfo _existingAttendance = TableInfo.read(db, "attendance");
         if (!_infoAttendance.equals(_existingAttendance)) {
@@ -120,7 +125,7 @@ public final class AttendanceDatabase_Impl extends AttendanceDatabase {
         }
         return new RoomOpenHelper.ValidationResult(true, null);
       }
-    }, "851e576f6663b820c1f4a9f0b75fb8cd", "6625440f4743fd5db497335729e5d2f0");
+    }, "a643646916cea8ebce87af0f9dc2fb01", "1381ddeda49c75a33d42d2a036d9155c");
     final SupportSQLiteOpenHelper.Configuration _sqliteConfig = SupportSQLiteOpenHelper.Configuration.builder(config.context).name(config.name).callback(_openCallback).build();
     final SupportSQLiteOpenHelper _helper = config.sqliteOpenHelperFactory.create(_sqliteConfig);
     return _helper;

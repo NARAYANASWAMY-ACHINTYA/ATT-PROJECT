@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.attpro.data.AttendanceRepository
 import com.attpro.data.AttendanceStatus
+import com.attpro.data.MonthlyAttendanceStat
 import com.attpro.excel.ExcelExporter
 import java.time.LocalDate
 import java.time.YearMonth
@@ -60,7 +61,9 @@ data class AttendanceUiState(
     val selectedClass: String? = null,
     val availableClasses: List<String> = emptyList(),
     val startTime: String = DEFAULT_TIME_POINTS.first(),
-    val endTime: String = DEFAULT_TIME_POINTS.getOrElse(1) { DEFAULT_TIME_POINTS.first() }
+    val endTime: String = DEFAULT_TIME_POINTS.getOrElse(1) { DEFAULT_TIME_POINTS.first() },
+    val history: List<MonthlyAttendanceStat> = emptyList(),
+    val isHistoryLoading: Boolean = false
 )
 
 class AttendanceViewModel(
@@ -181,6 +184,26 @@ class AttendanceViewModel(
         }
     }
 
+    fun markHoliday() {
+        val rows = _state.value.students
+        if (rows.isEmpty()) return
+        viewModelScope.launch {
+            rows.forEach { student ->
+                repository.upsertAttendance(
+                    student.id,
+                    _state.value.selectedDate,
+                    toTimeSlot(_state.value.startTime, _state.value.endTime),
+                    AttendanceStatus.EXCUSED
+                )
+            }
+            _state.update {
+                it.copy(
+                    message = UiMessage("Marked holiday for ${_state.value.selectedDate}")
+                )
+            }
+        }
+    }
+
     fun acknowledgeMessage() {
         _state.update { it.copy(message = null) }
     }
@@ -217,6 +240,19 @@ class AttendanceViewModel(
                 _state.update {
                     it.copy(message = UiMessage("Unable to create report: ${t.message}", true))
                 }
+            }
+        }
+    }
+
+    fun loadHistory() {
+        viewModelScope.launch {
+            val current = _state.value
+            _state.update { it.copy(isHistoryLoading = true) }
+            val className = current.selectedClass
+            val slot = toTimeSlot(current.startTime, current.endTime)
+            val stats = repository.fullHistoryForClass(className, slot)
+            _state.update {
+                it.copy(history = stats, isHistoryLoading = false)
             }
         }
     }

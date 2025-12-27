@@ -40,7 +40,7 @@
     <issue
         id="GradleDependency"
         severity="Warning"
-        message="A newer version of androidx.activity:activity-compose than 1.9.3 is available: 1.12.0"
+        message="A newer version of androidx.activity:activity-compose than 1.9.3 is available: 1.12.2"
         category="Correctness"
         priority="4"
         summary="Obsolete Gradle Dependency"

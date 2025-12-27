@@ -169,6 +169,15 @@ class AttendanceRepository(
         }
     }
 
+    suspend fun fullHistoryForClass(
+        className: String?,
+        timeSlot: String?
+    ): List<MonthlyAttendanceStat> {
+        val start = LocalDate.of(2000, 1, 1)
+        val end = LocalDate.now()
+        return statsBetween(start, end, className, timeSlot)
+    }
+
     private suspend fun ensureSeedData() = withContext(Dispatchers.IO) {
         if (dao.getStudentsOnce().isNotEmpty()) return@withContext
         val samples = (1..12).map { index ->

@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.List
@@ -37,7 +39,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -70,6 +73,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.attpro.data.AttendanceStatus
+import com.attpro.data.MonthlyAttendanceStat
 import com.attpro.ui.theme.Coral
 import com.attpro.ui.theme.Malibu
 import com.attpro.ui.theme.Mint
@@ -79,6 +83,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+enum class HomeSection {
+    ATTENDANCE,
+    HISTORY
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +102,7 @@ fun AttendanceRoute(
     var editingStudent by remember { mutableStateOf<StudentRowState?>(null) }
     var creatingStudent by remember { mutableStateOf(false) }
     var showExportRange by rememberSaveable { mutableStateOf(false) }
+    var currentSection by rememberSaveable { mutableStateOf(HomeSection.ATTENDANCE) }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -137,19 +147,27 @@ fun AttendanceRoute(
         }
     }
 
+    LaunchedEffect(currentSection, state.selectedClass, state.startTime, state.endTime) {
+        if (currentSection == HomeSection.HISTORY) {
+            viewModel.loadHistory()
+        }
+    }
+
     AttendanceScreen(
         state = state,
         snackbarHostState = snackbarHostState,
+        section = currentSection,
+        onSectionChange = { currentSection = it },
         onDateClick = { showDatePicker = true },
         onStatusChange = { id, status -> viewModel.updateStatus(id, status) },
         onToggleStatus = viewModel::toggleStatus,
-        onMarkAll = viewModel::markAll,
         onExport = { showExportRange = true },
         onEditStudent = { editingStudent = it },
         onAddStudent = { creatingStudent = true },
         onClassSelected = { viewModel.setClass(it) },
         onStartTimeSelected = { viewModel.setStartTime(it) },
-        onEndTimeSelected = { viewModel.setEndTime(it) }
+        onEndTimeSelected = { viewModel.setEndTime(it) },
+        onMarkHoliday = { viewModel.markHoliday() }
     )
 
     editingStudent?.let { student ->
@@ -208,16 +226,18 @@ fun AttendanceRoute(
 fun AttendanceScreen(
     state: AttendanceUiState,
     snackbarHostState: SnackbarHostState,
+    section: HomeSection,
+    onSectionChange: (HomeSection) -> Unit,
     onDateClick: () -> Unit,
     onStatusChange: (Long, AttendanceStatus) -> Unit,
     onToggleStatus: (Long) -> Unit,
-    onMarkAll: (AttendanceStatus) -> Unit,
     onExport: () -> Unit,
     onEditStudent: (StudentRowState) -> Unit,
     onAddStudent: () -> Unit,
     onClassSelected: (String?) -> Unit,
     onStartTimeSelected: (String) -> Unit,
     onEndTimeSelected: (String) -> Unit,
+    onMarkHoliday: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -262,22 +282,21 @@ fun AttendanceScreen(
             )
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.End
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface
             ) {
-                ExtendedFloatingActionButton(
-                    onClick = onAddStudent,
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    text = { Text("New student") },
-                    icon = { Icon(Icons.Rounded.Groups, contentDescription = null) }
+                NavigationBarItem(
+                    selected = section == HomeSection.ATTENDANCE,
+                    onClick = { onSectionChange(HomeSection.ATTENDANCE) },
+                    icon = { Icon(Icons.Rounded.CheckCircle, contentDescription = null) },
+                    label = { Text("Attendance") }
                 )
-                ExtendedFloatingActionButton(
-                    onClick = onExport,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    text = { Text("Export Excel") },
-                    icon = { Icon(Icons.Rounded.Download, contentDescription = null) }
+                NavigationBarItem(
+                    selected = section == HomeSection.HISTORY,
+                    onClick = { onSectionChange(HomeSection.HISTORY) },
+                    icon = { Icon(Icons.Rounded.List, contentDescription = null) },
+                    label = { Text("History") }
                 )
             }
         }
@@ -295,59 +314,67 @@ fun AttendanceScreen(
                 )
                 .padding(innerPadding)
         ) {
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(
-                    horizontal = 24.dp,
-                    vertical = 16.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                item {
-                    AttendanceHeroCard(
-                        date = state.selectedDate,
-                        snapshot = state.monthlySnapshot,
-                        onDateClick = onDateClick,
-                        selectedClass = state.selectedClass,
-                        startTime = state.startTime,
-                        endTime = state.endTime
+            when (section) {
+                HomeSection.ATTENDANCE -> {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            horizontal = 24.dp,
+                            vertical = 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        item {
+                            AttendanceHeroCard(
+                                date = state.selectedDate,
+                                snapshot = state.monthlySnapshot,
+                                onDateClick = onDateClick,
+                                selectedClass = state.selectedClass,
+                                startTime = state.startTime,
+                                endTime = state.endTime
+                            )
+                        }
+                        item {
+                            ClassAndTimeSelector(
+                                selectedClass = state.selectedClass,
+                                availableClasses = state.availableClasses,
+                                startTime = state.startTime,
+                                endTime = state.endTime,
+                                onClassSelected = onClassSelected,
+                                onStartTimeSelected = onStartTimeSelected,
+                                onEndTimeSelected = onEndTimeSelected,
+                                onMarkHoliday = onMarkHoliday
+                            )
+                        }
+                        if (!state.isLoading && state.students.isEmpty()) {
+                            item {
+                                EmptyStateCard()
+                            }
+                        } else {
+                            items(
+                                items = state.students,
+                                key = { it.id }
+                            ) { student ->
+                                StudentCard(
+                                    student = student,
+                                    onToggle = { onToggleStatus(student.id) },
+                                    onStatusChange = { status -> onStatusChange(student.id, status) },
+                                    onEdit = { onEditStudent(student) }
+                                )
+                            }
+                        }
+                        item { Spacer(modifier = Modifier.height(96.dp)) }
+                    }
+                    if (state.isLoading && state.students.isEmpty()) {
+                        CircularBackdropProgress()
+                    }
+                }
+                HomeSection.HISTORY -> {
+                    ClassHistorySection(
+                        history = state.history,
+                        isLoading = state.isHistoryLoading
                     )
                 }
-                item {
-                    ClassAndTimeSelector(
-                        selectedClass = state.selectedClass,
-                        availableClasses = state.availableClasses,
-                        startTime = state.startTime,
-                        endTime = state.endTime,
-                        onClassSelected = onClassSelected,
-                        onStartTimeSelected = onStartTimeSelected,
-                        onEndTimeSelected = onEndTimeSelected
-                    )
-                }
-                item {
-                    MarkAllRow(onMarkAll = onMarkAll)
-                }
-                if (!state.isLoading && state.students.isEmpty()) {
-                    item {
-                        EmptyStateCard()
-                    }
-                } else {
-                    items(
-                        items = state.students,
-                        key = { it.id }
-                    ) { student ->
-                        StudentCard(
-                            student = student,
-                            onToggle = { onToggleStatus(student.id) },
-                            onStatusChange = { status -> onStatusChange(student.id, status) },
-                            onEdit = { onEditStudent(student) }
-                        )
-                    }
-                }
-                item { Spacer(modifier = Modifier.height(96.dp)) }
-            }
-            if (state.isLoading && state.students.isEmpty()) {
-                CircularBackdropProgress()
             }
         }
     }
@@ -506,76 +533,6 @@ private fun SnapshotItem(
             style = MaterialTheme.typography.labelLarge.copy(color = Color.White.copy(alpha = 0.8f))
         )
     }
-}
-
-@Composable
-private fun MarkAllRow(onMarkAll: (AttendanceStatus) -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(4.dp)
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Text(
-                text = "One-tap controls",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MarkAllChip(
-                    label = "All Present",
-                    status = AttendanceStatus.PRESENT,
-                    color = Mint,
-                    onMarkAll = onMarkAll
-                )
-                MarkAllChip(
-                    label = "All Absent",
-                    status = AttendanceStatus.ABSENT,
-                    color = Coral,
-                    onMarkAll = onMarkAll
-                )
-                MarkAllChip(
-                    label = "All Excused",
-                    status = AttendanceStatus.EXCUSED,
-                    color = Sunflower,
-                    onMarkAll = onMarkAll
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MarkAllChip(
-    label: String,
-    status: AttendanceStatus,
-    color: Color,
-    onMarkAll: (AttendanceStatus) -> Unit
-) {
-    AssistChip(
-        onClick = { onMarkAll(status) },
-        label = {
-            Text(
-                text = label,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = when (status) {
-                    AttendanceStatus.PRESENT -> Icons.Rounded.CheckCircle
-                    AttendanceStatus.ABSENT -> Icons.Rounded.List
-                    AttendanceStatus.EXCUSED -> Icons.Rounded.Flag
-                },
-                contentDescription = null,
-                tint = color
-            )
-        }
-    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -804,7 +761,8 @@ private fun ClassAndTimeSelector(
     endTime: String,
     onClassSelected: (String?) -> Unit,
     onStartTimeSelected: (String) -> Unit,
-    onEndTimeSelected: (String) -> Unit
+    onEndTimeSelected: (String) -> Unit,
+    onMarkHoliday: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -886,6 +844,17 @@ private fun ClassAndTimeSelector(
                 )
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
+        AssistChip(
+            onClick = onMarkHoliday,
+            label = { Text("Mark as holiday") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Rounded.Flag,
+                    contentDescription = null
+                )
+            }
+        )
     }
 }
 
@@ -909,7 +878,12 @@ private fun ExportRangeDialog(
         onDismissRequest = onDismiss,
         title = { Text("Export attendance") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Text(
                     text = "Choose start and end date",
                     style = MaterialTheme.typography.bodyMedium
@@ -955,6 +929,92 @@ private fun ExportRangeDialog(
             }
         }
     )
+}
+
+@Composable
+private fun ClassHistorySection(
+    history: List<MonthlyAttendanceStat>,
+    isLoading: Boolean
+) {
+    when {
+        isLoading -> {
+            CircularBackdropProgress()
+        }
+        history.isEmpty() -> {
+            EmptyStateCard()
+        }
+        else -> {
+            Card(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(20.dp)
+                ) {
+                    Text(
+                        text = "Class attendance overview",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Student", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(2f))
+                        Text("Roll", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                        Text("Present", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                        Text("Sessions", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                        Text("%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    history.forEach { stat ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stat.studentName,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(2f)
+                            )
+                            Text(
+                                text = stat.rollNumber,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = stat.presentCount.toString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = stat.totalSessions.toString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "%.1f".format(stat.percentage),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
