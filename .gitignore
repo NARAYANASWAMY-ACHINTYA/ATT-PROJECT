@@ -1,0 +1,69 @@
+# Android/Gradle standard .gitignore
+
+# Built application files
+*.apk
+*.ap_
+*.aab
+
+# Files for the ART/Dalvik VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+/bin/
+/gen/
+/build/
+
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration
+local.properties
+
+# IntelliJ / Android Studio
+*.iml
+.idea/
+.idea/*
+
+# Keystore files
+*.jks
+*.keystore
+
+# NDK
+obj/
+*.so
+
+# External native build
+.externalNativeBuild/
+
+# Kotlin/Gradle caches
+.gradle/
+**/build/
+
+# Log files
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Misc
+captures/
+*.hprof
+
+# Ignore environment files
+.env
+
+# Ignore build reports
+/reports/
+
+# macOS
+*.swp
+*~
+
+# Keep wrapper jar (important for project builds)
+!gradle/wrapper/gradle-wrapper.jar

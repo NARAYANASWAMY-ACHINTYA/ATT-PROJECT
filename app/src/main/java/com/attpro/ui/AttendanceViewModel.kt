@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.attpro.data.AttendanceRepository
 import com.attpro.data.AttendanceStatus
+import com.attpro.data.MonthlyAttendanceStat
 import com.attpro.excel.ExcelExporter
 import java.time.LocalDate
 import java.time.YearMonth
@@ -16,12 +17,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+private val DEFAULT_TIME_POINTS = listOf(
+    "09:30",
+    "10:30",
+    "11:30",
+    "12:30",
+    "14:00",
+    "15:00",
+    "16:00",
+    "17:00"
+)
+
 data class StudentRowState(
     val id: Long,
     val name: String,
     val rollNumber: String,
     val status: AttendanceStatus?,
-    val accentColor: Long
+    val accentColor: Long,
+    val className: String,
+    val batch: String,
+    val subject: String,
+    val teacherName: String
 )
 
 data class MonthlySnapshot(
@@ -41,7 +57,13 @@ data class AttendanceUiState(
     val students: List<StudentRowState> = emptyList(),
     val isLoading: Boolean = true,
     val message: UiMessage? = null,
-    val monthlySnapshot: MonthlySnapshot? = null
+    val monthlySnapshot: MonthlySnapshot? = null,
+    val selectedClass: String? = null,
+    val availableClasses: List<String> = emptyList(),
+    val startTime: String = DEFAULT_TIME_POINTS.first(),
+    val endTime: String = DEFAULT_TIME_POINTS.getOrElse(1) { DEFAULT_TIME_POINTS.first() },
+    val history: List<MonthlyAttendanceStat> = emptyList(),
+    val isHistoryLoading: Boolean = false
 )
 
 class AttendanceViewModel(
@@ -55,26 +77,44 @@ class AttendanceViewModel(
     private var streamJob: Job? = null
 
     init {
-        observeDate(LocalDate.now())
+        val defaultStart = DEFAULT_TIME_POINTS.first()
+        val defaultEnd = DEFAULT_TIME_POINTS.getOrElse(1) { DEFAULT_TIME_POINTS.first() }
+        observe(LocalDate.now(), defaultStart, defaultEnd)
     }
 
     fun setDate(date: LocalDate) {
         if (date == _state.value.selectedDate) return
+        val current = _state.value
         _state.update { it.copy(selectedDate = date, isLoading = true) }
-        observeDate(date)
+        observe(date, current.startTime, current.endTime)
     }
 
-    private fun observeDate(date: LocalDate) {
+    private fun observe(date: LocalDate, startTime: String, endTime: String) {
+        val timeSlot = toTimeSlot(startTime, endTime)
         streamJob?.cancel()
         streamJob = viewModelScope.launch {
-            repository.observeStudentAttendance(date).collect { rows ->
-                val uiRows = rows.map {
+            repository.observeStudentAttendance(date, timeSlot).collect { rows ->
+                val allClasses = rows.mapNotNull { it.student.className.takeIf(String::isNotBlank) }
+                    .distinct()
+                    .sorted()
+                val currentSelectedClass = _state.value.selectedClass
+                val effectiveClass = currentSelectedClass ?: allClasses.firstOrNull()
+                val filteredRows = if (effectiveClass == null) {
+                    rows
+                } else {
+                    rows.filter { it.student.className == effectiveClass }
+                }
+                val uiRows = filteredRows.map {
                     StudentRowState(
                         id = it.student.id,
                         name = it.student.name,
                         rollNumber = it.student.rollNumber,
                         status = it.status,
-                        accentColor = it.student.accentColor
+                        accentColor = it.student.accentColor,
+                        className = it.student.className,
+                        batch = it.student.batch,
+                        subject = it.student.subject,
+                        teacherName = it.student.teacherName
                     )
                 }
                 val snapshot = MonthlySnapshot(
@@ -86,7 +126,11 @@ class AttendanceViewModel(
                     current.copy(
                         students = uiRows,
                         isLoading = false,
-                        monthlySnapshot = snapshot
+                        monthlySnapshot = snapshot,
+                        availableClasses = allClasses,
+                        selectedClass = effectiveClass,
+                        startTime = startTime,
+                        endTime = endTime
                     )
                 }
             }
@@ -95,7 +139,12 @@ class AttendanceViewModel(
 
     fun updateStatus(studentId: Long, status: AttendanceStatus) {
         viewModelScope.launch {
-            repository.upsertAttendance(studentId, _state.value.selectedDate, status)
+            repository.upsertAttendance(
+                studentId,
+                _state.value.selectedDate,
+                toTimeSlot(_state.value.startTime, _state.value.endTime),
+                status
+            )
         }
     }
 
@@ -114,7 +163,12 @@ class AttendanceViewModel(
         if (rows.isEmpty()) return
         viewModelScope.launch {
             rows.forEach { student ->
-                repository.upsertAttendance(student.id, _state.value.selectedDate, status)
+                repository.upsertAttendance(
+                    student.id,
+                    _state.value.selectedDate,
+                    toTimeSlot(_state.value.startTime, _state.value.endTime),
+                    status
+                )
             }
             _state.update {
                 it.copy(
@@ -125,6 +179,26 @@ class AttendanceViewModel(
                             }
                         }"
                     )
+                )
+            }
+        }
+    }
+
+    fun markHoliday() {
+        val rows = _state.value.students
+        if (rows.isEmpty()) return
+        viewModelScope.launch {
+            rows.forEach { student ->
+                repository.upsertAttendance(
+                    student.id,
+                    _state.value.selectedDate,
+                    toTimeSlot(_state.value.startTime, _state.value.endTime),
+                    AttendanceStatus.EXCUSED
+                )
+            }
+            _state.update {
+                it.copy(
+                    message = UiMessage("Marked holiday for ${_state.value.selectedDate}")
                 )
             }
         }
@@ -149,6 +223,137 @@ class AttendanceViewModel(
                 }
             }
         }
+    }
+
+    fun exportRange(context: Context, start: LocalDate, end: LocalDate) {
+        viewModelScope.launch {
+            try {
+                val current = _state.value
+                val className = current.selectedClass
+                val slot = toTimeSlot(current.startTime, current.endTime)
+                val stats = repository.statsBetween(start, end, className, slot)
+                val file = exporter.exportRangeReport(context, stats, start, end, className, slot)
+                _state.update {
+                    it.copy(message = UiMessage("Saved report to ${file.name}"))
+                }
+            } catch (t: Throwable) {
+                _state.update {
+                    it.copy(message = UiMessage("Unable to create report: ${t.message}", true))
+                }
+            }
+        }
+    }
+
+    fun loadHistory() {
+        viewModelScope.launch {
+            val current = _state.value
+            _state.update { it.copy(isHistoryLoading = true) }
+            val className = current.selectedClass
+            val slot = toTimeSlot(current.startTime, current.endTime)
+            val stats = repository.fullHistoryForClass(className, slot)
+            _state.update {
+                it.copy(history = stats, isHistoryLoading = false)
+            }
+        }
+    }
+
+    fun createStudent(
+        name: String,
+        rollNumber: String,
+        className: String,
+        batch: String,
+        subject: String,
+        teacherName: String
+    ) {
+        viewModelScope.launch {
+            repository.addStudent(
+                name = name,
+                rollNumber = rollNumber,
+                className = className,
+                batch = batch,
+                subject = subject,
+                teacherName = teacherName
+            )
+            _state.update {
+                it.copy(
+                    message = UiMessage("Added student $name")
+                )
+            }
+        }
+    }
+
+    fun updateStudent(
+        id: Long,
+        name: String,
+        rollNumber: String,
+        className: String,
+        batch: String,
+        subject: String,
+        teacherName: String
+    ) {
+        viewModelScope.launch {
+            repository.updateStudent(
+                id = id,
+                name = name,
+                rollNumber = rollNumber,
+                className = className,
+                batch = batch,
+                subject = subject,
+                teacherName = teacherName
+            )
+            _state.update {
+                it.copy(
+                    message = UiMessage("Updated student $name")
+                )
+            }
+        }
+    }
+
+    fun deleteStudent(id: Long) {
+        viewModelScope.launch {
+            repository.deleteStudent(id)
+            _state.update {
+                it.copy(
+                    message = UiMessage("Removed student")
+                )
+            }
+        }
+    }
+
+    fun setClass(className: String?) {
+        val current = _state.value
+        _state.update { it.copy(selectedClass = className) }
+        observe(current.selectedDate, current.startTime, current.endTime)
+    }
+
+    fun setStartTime(time: String) {
+        if (time == _state.value.startTime) return
+        val current = _state.value
+        val adjustedEnd = if (compareTimes(time, current.endTime) < 0) {
+            current.endTime
+        } else {
+            // pick the next time point after start, or keep current if none
+            DEFAULT_TIME_POINTS.firstOrNull { compareTimes(it, time) > 0 } ?: current.endTime
+        }
+        _state.update { it.copy(startTime = time, endTime = adjustedEnd, isLoading = true) }
+        observe(current.selectedDate, time, adjustedEnd)
+    }
+
+    fun setEndTime(time: String) {
+        val current = _state.value
+        if (time == current.endTime) return
+        if (compareTimes(time, current.startTime) <= 0) return // ignore invalid end
+        _state.update { it.copy(endTime = time, isLoading = true) }
+        observe(current.selectedDate, current.startTime, time)
+    }
+
+    companion object {
+        val DEFAULT_TIMES: List<String> = DEFAULT_TIME_POINTS
+
+        private fun toTimeSlot(start: String, end: String): String = "$start-$end"
+
+        private fun compareTimes(a: String, b: String): Int =
+            a.replace(":", "").toInt().compareTo(b.replace(":", "").toInt())
     }
 }
 
